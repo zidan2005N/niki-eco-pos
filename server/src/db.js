@@ -385,13 +385,6 @@ function seed() {
     { day: 0, hour: 13, minute: 20, method: "TRANSFER", customer: "Rudi", meja: "6", items: [["Mie Ayam Bakso", 1], ["Es Jeruk Nipis", 1]], status: "PROSES" },
   ];
 
-  const sold = {};
-  for (const sale of sales) {
-    for (const [nama, qty] of sale.items) sold[nama] = (sold[nama] || 0) + qty;
-  }
-  const bump = db.prepare("UPDATE inventaris SET jumlah_stok = jumlah_stok + ? WHERE id_produk = ?");
-  for (const [nama, qty] of Object.entries(sold)) bump.run(qty, ids[nama]);
-
   const user = { id_pengguna: kasirId, nama_lengkap: "Kasir Niki Eco" };
   sales.forEach((sale, index) => {
     const ymd = addDays(today, sale.day);
