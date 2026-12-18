@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.env
+*.log
+.DS_Store
+Thumbs.db
+client/.env
+server/.env
+server/data/
+_proposal_extract.txt

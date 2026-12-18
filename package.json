@@ -1,0 +1,11 @@
+{
+  "name": "niki-eco-pos",
+  "private": true,
+  "scripts": {
+    "dev": "concurrently -n API,WEB -c red,cyan \"npm run dev --prefix server\" \"npm run dev --prefix client\"",
+    "start": "npm run dev"
+  },
+  "devDependencies": {
+    "concurrently": "9.2.1"
+  }
+}
