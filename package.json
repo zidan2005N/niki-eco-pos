@@ -3,7 +3,8 @@
   "private": true,
   "scripts": {
     "dev": "concurrently -n API,WEB -c red,cyan \"npm run dev --prefix server\" \"npm run dev --prefix client\"",
-    "start": "npm run dev"
+    "start": "npm run dev",
+    "vercel-build": "npm install --prefix client && npm run build --prefix client"
   },
   "devDependencies": {
     "concurrently": "9.2.1"
