@@ -3,7 +3,7 @@ const path = require("path");
 const { DatabaseSync } = require("node:sqlite");
 
 const dataDir = process.env.VERCEL ? "/tmp/niki-eco-pos" : path.join(__dirname, "..", "data");
-const dbPath = path.join(dataDir, "niki.sqlite");
+const dbPath = path.join(dataDir, "niki-v2.sqlite");
 
 let db;
 
