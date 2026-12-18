@@ -22,7 +22,15 @@ app.use((req, res, next) => {
 
 const IDLE_MS = 30 * 60 * 1000;
 const LOCK_MS = 15 * 60 * 1000;
-const ALLOWED_ORIGINS = new Set(["http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:5000", "http://127.0.0.1:5000"]);
+const ALLOWED_ORIGINS = new Set([
+  "http://localhost:5173",
+  "http://127.0.0.1:5173",
+  "http://localhost:5000",
+  "http://127.0.0.1:5000",
+  "https://niki-eco-pos.vercel.app",
+  ...(process.env.VERCEL_URL ? [`https://${process.env.VERCEL_URL}`] : []),
+  ...(process.env.CLIENT_ORIGIN ? [process.env.CLIENT_ORIGIN] : []),
+]);
 
 function fail(res, status, code, message) {
   res.status(status).json({ error: { code, message }, requestId: res.getHeader("X-Request-Id") });
@@ -42,7 +50,8 @@ function readCookie(req, name) {
 }
 
 function setSessionCookie(res, token) {
-  const bits = [`sid=${encodeURIComponent(token)}`, "Path=/", "HttpOnly", "SameSite=Lax", `Max-Age=${12 * 60 * 60}`];
+  const secure = process.env.VERCEL ? "; Secure" : "";
+  const bits = [`sid=${encodeURIComponent(token)}`, "Path=/", "HttpOnly", "SameSite=Lax", `Max-Age=${12 * 60 * 60}${secure}`];
   res.setHeader("Set-Cookie", bits.join("; "));
 }
 
@@ -849,7 +858,6 @@ app.post("/api/v1/users/:id/reset-password", authenticate, authorize("PEMILIK"),
 
 app.use((error, _req, res, _next) => {
   if (error?.type === "entity.parse.failed") return fail(res, 400, "VALIDATION", "Format data tidak valid.");
-  console.error("SERVER_ERROR", error?.message || "Unknown server error");
   fail(res, 500, "SERVER", "Terjadi kesalahan pada server.");
 });
 
