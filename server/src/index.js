@@ -849,6 +849,7 @@ app.post("/api/v1/users/:id/reset-password", authenticate, authorize("PEMILIK"),
 
 app.use((error, _req, res, _next) => {
   if (error?.type === "entity.parse.failed") return fail(res, 400, "VALIDATION", "Format data tidak valid.");
+  console.error("SERVER_ERROR", error?.message || "Unknown server error");
   fail(res, 500, "SERVER", "Terjadi kesalahan pada server.");
 });
 
