@@ -852,7 +852,11 @@ app.use((error, _req, res, _next) => {
   fail(res, 500, "SERVER", "Terjadi kesalahan pada server.");
 });
 
-const port = Number(process.env.PORT || 5000);
-app.listen(port, () => {
-  console.log(`API Niki Eco POS siap di http://localhost:${port}`);
-});
+if (require.main === module) {
+  const port = Number(process.env.PORT || 5000);
+  app.listen(port, () => {
+    console.log(`API Niki Eco POS siap di http://localhost:${port}`);
+  });
+}
+
+module.exports = app;
