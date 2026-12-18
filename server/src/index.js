@@ -1,6 +1,8 @@
 const express = require("express");
 const crypto = require("crypto");
-const { openDb, getDb, plain, plains, utcSql, wibDate, addDays, mondayOf, audit, performCheckout, orderDetail, recordStock, saveOpname, opnameDetail, listOpname, opnameSummary, stockStatus } = require("./db");
+const fs = require("fs");
+const { neon } = require("@neondatabase/serverless");
+const { openDb, closeDb, getDb, plain, plains, utcSql, wibDate, addDays, mondayOf, audit, performCheckout, orderDetail, recordStock, saveOpname, opnameDetail, listOpname, opnameSummary, stockStatus, dbPath } = require("./db");
 const { OPEN_HOUR, CLOSE_HOUR, hourLabel, operatingHours } = require("./config/hours");
 const { hashPassword, verifyPassword, assertPassword, temporaryPassword } = require("./password");
 
@@ -11,6 +13,57 @@ const app = express();
 app.disable("x-powered-by");
 app.set("trust proxy", 1);
 app.use(express.json({ limit: "100kb" }));
+
+let neonSql = null;
+let neonSyncQueue = Promise.resolve();
+function neonConnection() {
+  const url = process.env.DATABASE_URL || process.env.POSTGRES_URL;
+  if (!process.env.VERCEL || !url) return null;
+  if (!neonSql) neonSql = neon(url);
+  return neonSql;
+}
+function queueNeonSync(operation) {
+  neonSyncQueue = neonSyncQueue.then(operation, operation);
+  return neonSyncQueue;
+}
+async function uploadDatabaseSnapshot() {
+  const sql = neonConnection();
+  if (!sql) return;
+  closeDb();
+  if (!fs.existsSync(dbPath)) return;
+  await sql`CREATE TABLE IF NOT EXISTS niki_app_snapshot (id INTEGER PRIMARY KEY, sqlite_base64 TEXT NOT NULL, updated_at TEXT NOT NULL)`;
+  const base64 = fs.readFileSync(dbPath).toString("base64");
+  await sql`INSERT INTO niki_app_snapshot (id, sqlite_base64, updated_at)
+            VALUES (1, ${base64}, ${new Date().toISOString()})
+            ON CONFLICT (id) DO UPDATE SET sqlite_base64 = EXCLUDED.sqlite_base64, updated_at = EXCLUDED.updated_at`;
+  openDb();
+}
+async function downloadDatabaseSnapshot() {
+  const sql = neonConnection();
+  if (!sql) return;
+  await sql`CREATE TABLE IF NOT EXISTS niki_app_snapshot (id INTEGER PRIMARY KEY, sqlite_base64 TEXT NOT NULL, updated_at TEXT NOT NULL)`;
+  const rows = await sql`SELECT sqlite_base64 FROM niki_app_snapshot WHERE id = 1`;
+  if (!rows.length) {
+    await uploadDatabaseSnapshot();
+    return;
+  }
+  closeDb();
+  fs.mkdirSync(require("path").dirname(dbPath), { recursive: true });
+  fs.writeFileSync(dbPath, Buffer.from(rows[0].sqlite_base64, "base64"));
+  fs.rmSync(`${dbPath}-wal`, { force: true });
+  fs.rmSync(`${dbPath}-shm`, { force: true });
+  openDb();
+}
+app.use("/api", (req, res, next) => {
+  queueNeonSync(async () => {
+    await downloadDatabaseSnapshot();
+    if (!["GET", "HEAD", "OPTIONS"].includes(req.method)) {
+      res.once("finish", () => {
+        queueNeonSync(uploadDatabaseSnapshot).catch(() => {});
+      });
+    }
+  }).then(() => next()).catch(() => next());
+});
 app.use((req, res, next) => {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");

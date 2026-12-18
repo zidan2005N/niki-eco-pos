@@ -21,6 +21,13 @@ function openDb() {
   return db;
 }
 
+function closeDb() {
+  if (db) {
+    db.close();
+    db = null;
+  }
+}
+
 function getDb() {
   if (!db) openDb();
   return db;
@@ -722,6 +729,7 @@ function stockStatus(stok, minimum) {
 
 module.exports = {
   openDb,
+  closeDb,
   getDb,
   plain,
   plains,
