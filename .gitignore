@@ -9,3 +9,4 @@ server/.env
 server/data/
 _proposal_extract.txt
 .vercel
+.env*
