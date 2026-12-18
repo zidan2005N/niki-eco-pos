@@ -50,8 +50,8 @@ function readCookie(req, name) {
 }
 
 function setSessionCookie(res, token) {
-  const secure = process.env.VERCEL ? "; Secure" : "";
-  const bits = [`sid=${encodeURIComponent(token)}`, "Path=/", "HttpOnly", "SameSite=Lax", `Max-Age=${12 * 60 * 60}${secure}`];
+  const bits = [`sid=${encodeURIComponent(token)}`, "Path=/", "HttpOnly", "SameSite=Lax", `Max-Age=${12 * 60 * 60}`];
+  if (process.env.VERCEL) bits.push("Secure");
   res.setHeader("Set-Cookie", bits.join("; "));
 }
 
@@ -62,19 +62,24 @@ function clearSessionCookie(res) {
 function loadUser(req) {
   const token = readCookie(req, "sid");
   if (!token) return null;
-  const id = crypto.createHash("sha256").update(token).digest("hex");
-  const session = plain(getDb().prepare("SELECT * FROM sesi WHERE id_sesi = ?").get(id));
-  if (!session || session.dicabut_pada) return null;
-  const now = Date.now();
-  if (new Date(session.kedaluwarsa_pada.replace(" ", "T") + "Z").getTime() < now) return null;
-  if (now - new Date(session.aktivitas_terakhir.replace(" ", "T") + "Z").getTime() > IDLE_MS) {
-    getDb().prepare("UPDATE sesi SET dicabut_pada = ? WHERE id_sesi = ?").run(utcSql(), id);
+  const parts = token.split(".");
+  if (parts.length !== 3) return null;
+  const [payloadPart, expiresPart, signature] = parts;
+  const secret = process.env.JWT_SECRET || "niki-eco-pos-vercel-session-secret";
+  const expected = crypto.createHmac("sha256", secret).update(`${payloadPart}.${expiresPart}`).digest("base64url");
+  if (signature.length !== expected.length) return null;
+  if (!crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected))) return null;
+  if (Number(expiresPart) <= Date.now()) return null;
+  let payload;
+  try {
+    payload = JSON.parse(Buffer.from(payloadPart, "base64url").toString("utf8"));
+  } catch {
     return null;
   }
-  const user = plain(getDb().prepare("SELECT * FROM pengguna WHERE id_pengguna = ? AND aktif = 1").get(session.id_pengguna));
+  const user = plain(getDb().prepare("SELECT * FROM pengguna WHERE id_pengguna = ? AND aktif = 1").get(payload.id));
   if (!user) return null;
-  getDb().prepare("UPDATE sesi SET aktivitas_terakhir = ? WHERE id_sesi = ?").run(utcSql(), id);
-  return { user, session, tokenId: id };
+  const session = { csrf: payload.csrf };
+  return { user, session, tokenId: payload.id };
 }
 
 function authenticate(req, res, next) {
@@ -116,24 +121,13 @@ function publicUser(user) {
 }
 
 function createSession(user, req) {
-  const database = getDb();
-  const active = plains(
-    database.prepare("SELECT id_sesi FROM sesi WHERE id_pengguna = ? AND dicabut_pada IS NULL ORDER BY dibuat_pada ASC").all(user.id_pengguna)
-  );
-  if (active.length >= 3) {
-    database.prepare("UPDATE sesi SET dicabut_pada = ? WHERE id_sesi = ?").run(utcSql(), active[0].id_sesi);
-  }
-  const token = crypto.randomBytes(32).toString("hex");
-  const id = crypto.createHash("sha256").update(token).digest("hex");
   const csrf = crypto.randomBytes(24).toString("hex");
-  const now = utcSql();
-  const exp = utcSql(new Date(Date.now() + 12 * 60 * 60 * 1000));
-  database
-    .prepare(
-      `INSERT INTO sesi (id_sesi, id_pengguna, csrf, ip, user_agent, dibuat_pada, aktivitas_terakhir, kedaluwarsa_pada)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-    )
-    .run(id, user.id_pengguna, csrf, req.ip, req.headers["user-agent"] || "", now, now, exp);
+  const expires = Date.now() + 12 * 60 * 60 * 1000;
+  const payloadPart = Buffer.from(JSON.stringify({ id: user.id_pengguna, csrf })).toString("base64url");
+  const secret = process.env.JWT_SECRET || "niki-eco-pos-vercel-session-secret";
+  const expiresPart = String(expires);
+  const signature = crypto.createHmac("sha256", secret).update(`${payloadPart}.${expiresPart}`).digest("base64url");
+  const token = `${payloadPart}.${expiresPart}.${signature}`;
   return { token, csrf };
 }
 
